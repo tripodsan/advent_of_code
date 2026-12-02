@@ -575,3 +575,6 @@ export function HSVtoRGB(h, s, v) {
   };
 }
 
+export function posmod(a, b) {
+  return ((a % b) + b) % b;
+}
