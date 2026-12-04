@@ -1,5 +1,4 @@
 import fs from 'fs';
-import chalk from 'chalk-template';
 
 const data = fs.readFileSync('./input.txt', 'utf-8')
   .split('\n')
