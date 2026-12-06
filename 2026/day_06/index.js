@@ -35,84 +35,69 @@ for (const l of data) {
     o.links.add(l.id)
   }
 }
-
-console.log(data);
-
-function num_unvisited(light) {
-  let n = 0;
-  for (const id of light.links.values()) {
-    if (!lights.get(id).v) {
-      n += 1;
-    }
-  }
-  return n;
+// links to objects
+for (const l of data) {
+  l.links = [...l.links.values()].map((id) => lights.get(id))
 }
 
+// console.log(data);
+
 // calculate the coordinates
-let id = data.find((l) => l.links.size === 2).id;
-let cur = lights.get(id);
+let cur = data.find((l) => l.links.length === 2); // first corner we find
 let y = 0;
 let x= 0;
 
-let next = lights.get([...cur.links.values()][0]);
-let down = lights.get([...cur.links.values()][1]);
+let [next, down] = cur.links;
 while (cur) {
   x= 0;
   while (cur) {
     cur.pos = [x, y];
     cur.v = true;
-    console.log(`---> ${cur.id}: ${x},${y}`);
-    if (x === 0) {
+    // console.log(`---> ${cur.id}: ${x},${y}`);
+    if (next) {
       // next already calculated
       next.e = true;
     } else {
-      if (cur.links.size === 2 && x > 0) {
+      if (cur.links.length === 2 && x > 0) {
         // top right corner
-        for (const n of cur.links.values()) {
-          const l = lights.get(n);
-          l.e = true;
+        for (const l of cur.links) {
+          l.e = true; // mark edges
         }
-        next = null;
       } else {
         // console.log(data);
-        id = -1;
         if (y === 0) {
           // first row is special
-          for (const n of cur.links.values()) {
-            const l = lights.get(n);
+          for (const l of cur.links) {
             if (!l.v) {
-              if (l.links.size < 4) {
-                id = l.id;
+              if (l.links.length < 4) {
+                next = l;
               }
               l.e = true;
             }
           }
         } else {
-          for (const n of cur.links.values()) {
-            const l = lights.get(n);
+          for (const l of cur.links) {
             if (!l.v) {
               if (l.e) {
-                id = l.id;
+                next = l;
               } else {
                 l.e = true;
               }
             }
           }
         }
-        // console.log(`${cur.id} => next ${id}`)
-        next = lights.get(id);
       }
     }
     cur = next;
+    next = null;
     x += 1;
   }
   // console.log(data);
 
   cur = down;
   if (cur) {
-    const pair = [...cur.links].map((i) => lights.get(i)).filter((l) => !l.v);
-    // console.log(`---> ${cur.id}: pair: `, pair)
-    // next is the one that link to a visited one
+    const pair = cur.links.filter((l) => !l.v);
+    // next is the one that was marked as edge before
     next = pair[0];
     if (next?.e) {
       down = pair[1];
@@ -174,7 +159,4 @@ function puzzle2() {
 
 
 console.log('puzzle 1:', puzzle1()) // 1655
-console.log('puzzle 2:', puzzle2()) // 38828852
-
-// const code = Number.parseInt(process.argv[2], 10)
-// console.log(code, `->`, data[0](code));
+console.log('puzzle 2:', puzzle2()) // [ 42, 57 ]
