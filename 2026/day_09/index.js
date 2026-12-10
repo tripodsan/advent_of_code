@@ -1,7 +1,19 @@
 import fs from 'fs';
-import { Heap } from 'heap-js';
+import chalk from 'chalk';
 import {Grid} from "../../Grid.js";
 import {vec2} from "../../vec2.js";
+
+function waitForKey() {
+  return new Promise((resolve) => {
+    process.stdin.setRawMode(true);
+    process.stdin.resume();
+    process.stdin.once('data', (data) => {
+      process.stdin.setRawMode(false);
+      process.stdin.pause();
+      resolve(data.toString());
+    });
+  });
+}
 
 const DIRS = [
   [1, 0],
@@ -9,6 +21,17 @@ const DIRS = [
   [-1, 0],
   [0, -1],
 ];
+
+const PATHS = {
+  '-': [0, 2],
+  '|': [1, 3],
+  'F': [0, 1],
+  '7': [1, 2],
+  'J': [2, 3],
+  'L': [3, 0],
+  '#': [],
+  '.': [],
+}
 
 const CIRCUIT = {
   //     EDGE PATH
@@ -51,6 +74,13 @@ const SCORE = {
   '.': 0,
 };
 
+const CONT = [
+  ['-', '7', 'J'], // ->
+  ['|', 'L', 'J'], // v
+  ['-', 'L', 'F'], // <-
+  ['|', '7', 'F'], // ^
+]
+
 const BOX = {
   '|': '┃',
   '-': '━',
@@ -64,7 +94,7 @@ const BOX = {
 }
 
 function parse() {
-  const grid = new Grid(2).init(fs.readFileSync('./input_test.txt', 'utf-8'),
+  const grid = new Grid(2).init(fs.readFileSync('./input.txt', 'utf-8'),
     (x, y, c) => ({
       c,
       m: CIRCUIT[c],
@@ -73,14 +103,140 @@ function parse() {
 }
 
 function score(grid) {
-  let s = 0;
-  grid.values().forEach((c) => {
-    s += SCORE[c.c] * (c.v[1] + 1 + c.v[0] * 1000)
-  });
-  return s;
+  return grid
+    .values()
+    .reduce((sum, c) => sum + SCORE[c.c] * (c.v[1] + 1 + c.v[0] * 1000), 0);
 }
 
-function solve() {
+function can_connect(grid, next, dir) {
+  const mask = CIRCUIT[next.c];
+  const d_op = (dir + 2) % 4;
+  if (mask & (0b0001 << d_op)) {
+    // ok
+    const [e0, e1] = PATHS[next.c];
+    return e0 === d_op ? e1 : e0;
+  }
+  return -1;
+}
+
+function get_exit(c, d_op) {
+  const [e0, e1] = PATHS[c];
+  return e0 === d_op ? e1 : e0;
+}
+
+async function complete(grid) {
+  // assume that the 2 top left cells are known and connected.
+  // virtually disconnect them and compute the "longest" path between them that has the
+  // exact length of all non-obstructed tiles.
+  const path_length = grid
+    .values()
+    .reduce((sum, c) => sum + (c.c === '#' ? 0 : 1), 0);
+
+  const start = grid.get([0, 0]);
+
+  // set of all visited cells that are a `.` in the grid. those are cleared if a trace fails
+  const visited = new Map();
+
+  const traces = [{
+    len: 0,
+    cell: start, // start of the trace
+    cx: [start.c], // possible connections
+    dir: 3, // the 'enter' direction of the trace
+  }];
+
+  let stepped = false;
+  while (traces.length) {
+    let trace = traces.at(-1);
+    let c = trace.cx.pop();
+    if (!c) {
+      visited.delete(trace.cell);
+      traces.pop();
+      continue;
+    }
+    visited.set(trace.cell, c);
+    let pos = trace.cell.v;
+    let dir = trace.dir;
+    let len = trace.len;
+    // console.log('trace', pos, dir, BOX[c], trace.cx)
+    do {
+      // console.log(len, pos, BOX[c], dir);
+      // const cur = grid.get(cur);
+      // grid.dump(pos, (c) => BOX[visited.get(c) || c.c]);
+      // if (stepped) {
+      //   const key = await waitForKey();
+      //   if (key === '\u0003') process.exit(130); // Ctrl+C
+      //
+      // }
+      // if (len === 4200 || stepped) {
+      //   const cr = grid.get(pos);
+      //   grid.dump(undefined, (c) => {
+      //     const v = visited.get(c);
+      //     const b = BOX[v || c.c];
+      //     if (c === cr) {
+      //       if (v) {
+      //         return chalk.bgGreenBright(b)
+      //       } else {
+      //         return chalk.bgYellowBright(b)
+      //       }
+      //     } else {
+      //       if (v) {
+      //         return chalk.blue(b);
+      //       } else {
+      //         return chalk.grey(b);
+      //       }
+      //     }
+      //   });
+      //   stepped = true;
+      // }
+
+      if (len % 1000 === 0) {
+        console.log(len, pos, BOX[c], dir);
+      }
+
+      dir = get_exit(c, (dir + 2) % 4);
+      pos = vec2.add([0, 0], pos, DIRS[dir]);
+      len += 1;
+      const next = grid.get(pos);
+      if (next === start) {
+        if (len === path_length) {
+          console.log('win')
+          traces.length = 0;
+        }
+        break;
+      }
+      if (!next || visited.has(next)) {
+        // console.log('collision');
+        break;
+      }
+
+      c = next.c;
+      if (c === '.') {
+        // find possible next ones
+        traces.push({
+          cell: next,
+          dir,
+          len,
+          cx: [...CONT[dir]],
+        })
+        break;
+      }
+
+      // check if can connect
+      const d_op = (dir + 2) % 4;
+      const mask = CIRCUIT[c];
+      if ((mask & (0b0001 << d_op)) === 0) {
+        // console.log('no match');
+        break;
+      }
+    } while (true);
+  }
+  // mark all visited
+  for (const [cell, c] of visited.entries()) {
+    cell.c = c;
+  }
+}
+
+async function solve() {
   const grid = parse();
   const [mx, my] = grid.length;
   const tasks = new Set();
@@ -155,12 +311,14 @@ function solve() {
     spread(c);
   });
 
-  grid.dump(undefined, (c) => BOX[c.c]);
+    grid.dump(undefined, (c) => BOX[c.c]);
   console.log('puzzle 1:', score(grid))
-  // ----------------------------------------------------------------------------------------------------------------
+
+  await complete(grid);
+  grid.dump(undefined, (c) => BOX[c.c]);
 
   console.log('puzzle 2:', score(grid))
 }
 
-solve();
+await solve();
 // puzzle 1: 7968773085
