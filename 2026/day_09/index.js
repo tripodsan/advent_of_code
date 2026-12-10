@@ -90,14 +90,23 @@ const BOX = {
   'J': '┛',
   '#': '#',
   '.': '.',
-
+}
+const R_BOX = {
+  '┃': '|',
+  '━': '-',
+  '┏': 'F',
+  '┓': '7',
+  '┗': 'L',
+  '┛': 'J',
+  '#': '#',
+  '.': '.',
 }
 
 function parse() {
-  const grid = new Grid(2).init(fs.readFileSync('./input.txt', 'utf-8'),
+  const grid = new Grid(2).init(fs.readFileSync('./input_fixed.txt', 'utf-8'),
     (x, y, c) => ({
-      c,
-      m: CIRCUIT[c],
+      c: R_BOX[c] || c,
+      m: CIRCUIT[R_BOX[c] || c],
     }));
   return grid;
 }
@@ -137,15 +146,51 @@ async function complete(grid) {
   // set of all visited cells that are a `.` in the grid. those are cleared if a trace fails
   const visited = new Map();
 
+  const is_valid = (c, pos, dir) => {
+    // check if exit is unknown or path
+    const d_op = (dir + 2) % 4;
+    const d_exit = get_exit(c, d_op);
+    // console.log('validating', c, pos, dir, d_exit);
+    const pp = grid.get(vec2.add([0, 0], pos, DIRS[d_exit]));
+    if (!pp) {
+      // console.log('reject oob');
+      return false;
+    }
+    const cp = visited.get(pp) || pp.c;
+    if (CIRCUIT[cp] & (0b0001_0000 << ((d_exit + 2) % 4))) {
+      // the exit loads into an edge so would be invalid
+      // console.log('reject lead edge', c, cp, pos)
+      return false;
+    }
+    for (let d = 0; d < 4; d += 1) {
+      if (d === d_exit || d === d_op) {
+        // incoming direction and exits are already checked
+        continue;
+      }
+      const o = grid.get(vec2.add([0, 0], pos, DIRS[d]));
+      if (o) {
+        const cp = visited.get(o) || o.c;
+        if (CIRCUIT[cp] & (0b0001 << ((d + 2) % 4))) {
+          // the next one has a path, so would be invalid
+          // console.log('reject', c, cp, pos, d, dir, d_exit)
+          return false;
+        }
+      }
+    }
+    // console.log('accept', c. pos, dir);
+    return true;
+  }
+
   const traces = [{
     len: 0,
     cell: start, // start of the trace
     cx: [start.c], // possible connections
     dir: 3, // the 'enter' direction of the trace
   }];
-
+  let num_iter = 0;
   let stepped = false;
   while (traces.length) {
+    num_iter += 1;
     let trace = traces.at(-1);
     let c = trace.cx.pop();
     if (!c) {
@@ -167,7 +212,7 @@ async function complete(grid) {
       //   if (key === '\u0003') process.exit(130); // Ctrl+C
       //
       // }
-      // if (len === 4200 || stepped) {
+      // if (len === 14000 || stepped) {
       //   const cr = grid.get(pos);
       //   grid.dump(undefined, (c) => {
       //     const v = visited.get(c);
@@ -190,7 +235,7 @@ async function complete(grid) {
       // }
 
       if (len % 1000 === 0) {
-        console.log(len, pos, BOX[c], dir);
+        console.log(len, path_length, pos, BOX[c], dir);
       }
 
       dir = get_exit(c, (dir + 2) % 4);
@@ -212,12 +257,15 @@ async function complete(grid) {
       c = next.c;
       if (c === '.') {
         // find possible next ones
-        traces.push({
-          cell: next,
-          dir,
-          len,
-          cx: [...CONT[dir]],
-        })
+        const cx = CONT[dir].filter((cp) => is_valid(cp, pos, dir));
+        if (cx.length) {
+          traces.push({
+            cell: next,
+            dir,
+            len,
+            cx,
+          })
+        }
         break;
       }
 
@@ -234,6 +282,7 @@ async function complete(grid) {
   for (const [cell, c] of visited.entries()) {
     cell.c = c;
   }
+  console.log('num iterations:', num_iter);
 }
 
 async function solve() {
@@ -311,7 +360,10 @@ async function solve() {
     spread(c);
   });
 
-    grid.dump(undefined, (c) => BOX[c.c]);
+    // grid.dump(undefined, (c) => BOX[c.c]);
+  // const lines = [];
+  // grid.dump(undefined, (c) => BOX[c.c], (c) => lines.push(c));
+  // fs.writeFileSync('input_fixed.txt', lines.join('\n'));
   console.log('puzzle 1:', score(grid))
 
   await complete(grid);
