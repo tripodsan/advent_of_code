@@ -189,6 +189,7 @@ async function complete(grid) {
   }];
   let num_iter = 0;
   let stepped = false;
+  let brk = 14000;
   while (traces.length) {
     num_iter += 1;
     let trace = traces.at(-1);
@@ -207,35 +208,38 @@ async function complete(grid) {
       // console.log(len, pos, BOX[c], dir);
       // const cur = grid.get(cur);
       // grid.dump(pos, (c) => BOX[visited.get(c) || c.c]);
-      // if (stepped) {
-      //   const key = await waitForKey();
-      //   if (key === '\u0003') process.exit(130); // Ctrl+C
-      //
-      // }
-      // if (len === 14000 || stepped) {
-      //   const cr = grid.get(pos);
-      //   grid.dump(undefined, (c) => {
-      //     const v = visited.get(c);
-      //     const b = BOX[v || c.c];
-      //     if (c === cr) {
-      //       if (v) {
-      //         return chalk.bgGreenBright(b)
-      //       } else {
-      //         return chalk.bgYellowBright(b)
-      //       }
-      //     } else {
-      //       if (v) {
-      //         return chalk.blue(b);
-      //       } else {
-      //         return chalk.grey(b);
-      //       }
-      //     }
-      //   });
-      //   stepped = true;
-      // }
+      if (stepped) {
+        const key = await waitForKey();
+        if (key === '\u0003') process.exit(130); // Ctrl+C
+        if (key === 'r') {
+          stepped = false;
+          brk += 50;
+        }
+      }
+      if (len === brk || stepped) {
+        const cr = grid.get(pos);
+        grid.dump(undefined, (c) => {
+          const v = visited.get(c);
+          const b = BOX[v || c.c];
+          if (c === cr) {
+            if (v) {
+              return chalk.bgGreenBright(b)
+            } else {
+              return chalk.bgYellowBright(b)
+            }
+          } else {
+            if (v) {
+              return chalk.blue(b);
+            } else {
+              return chalk.grey(b);
+            }
+          }
+        });
+        stepped = true;
+      }
 
       if (len % 1000 === 0) {
-        console.log(len, path_length, pos, BOX[c], dir);
+        console.log(len, path_length, num_iter, visited.size);
       }
 
       dir = get_exit(c, (dir + 2) % 4);
